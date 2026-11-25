@@ -1,37 +1,58 @@
 <!doctype html>
 <html lang="zh-CN">
-
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>像素第三人称射击 - Drone Hunt</title>
-  <link rel="stylesheet" href="./style.css" />
+  <meta name="theme-color" content="#101923" />
+  <title>Drone Hunt · 灰烬前哨</title>
+  <link rel="stylesheet" href="./style.css?v=20261108-menu" />
 </head>
-
 <body>
   <main class="game-shell">
-    <header class="hud-top">
-      <h1>Drone Hunt</h1>
-      <div class="legend">
-        <span>移动: WASD</span>
-        <span>瞄准: 鼠标</span>
-        <span>射击: 左键</span>
-        <span>翻滚: Shift</span>
-        <span>切换武器: 1-5/滚轮</span>
-      </div>
+    <header class="mission-bar">
+      <div class="brand"><span class="brand-icon">✛</span> DRONE HUNT <span class="edition">/ FIELD OPERATIONS</span></div>
+      <div class="header-actions"><span class="sector" id="sector-label">SECTOR 01 · VOLCANIC FRONTIER</span><button id="pause-button" aria-label="暂停或继续游戏">暂停 <kbd>ESC</kbd></button></div>
     </header>
-
     <section class="canvas-wrap">
-      <canvas id="game" width="960" height="540" aria-label="2D shooter"></canvas>
-      <div class="overlay" id="overlay"></div>
+      <canvas id="game" width="960" height="540" aria-label="像素射击游戏：使用 WASD 移动、鼠标瞄准射击、Shift 翻滚、数字键 1 到 5 换枪"></canvas>
+      <div class="overlay hidden" id="overlay"></div>
+      <div class="menu-scrim" id="menu">
+        <section class="mission-card" role="dialog" aria-modal="true" aria-labelledby="menu-title" aria-describedby="menu-copy">
+          <div class="eyebrow"><span></span> <span id="menu-operation">DRONE HUNT / OPERATION 001</span></div>
+          <p class="english-title" id="chapter-english">EMBER<br>OUTPOST<span>_</span></p>
+          <h1 id="menu-title">灰烬前哨</h1>
+          <p id="menu-copy">降落火山边境，清除三波熔核卫队。</p>
+          <div class="briefing"><div><b>03</b><span>交战波次</span></div><div><b>05</b><span>可用武器</span></div><div><b>01</b><span id="elite-label">熔核精英</span></div></div>
+          <section id="difficulty-panel" aria-labelledby="difficulty-title">
+            <div class="difficulty-heading"><h2 id="difficulty-title">选择行动难度</h2><span>三档随心选</span></div>
+            <div class="difficulty-options" role="group" aria-label="行动难度">
+              <button id="difficulty-easy" class="difficulty-option" data-difficulty="easy" aria-pressed="false"><span class="difficulty-status">点击选择</span><strong>简单</strong><span class="difficulty-subtitle">轻松探险</span><span class="difficulty-detail">无需操作机关<br>受伤更轻，安全后回血</span></button>
+              <button id="difficulty-normal" class="difficulty-option" data-difficulty="normal" aria-pressed="true"><span class="difficulty-status">✓ 已选择</span><strong>普通</strong><span class="difficulty-subtitle">战术行动</span><span class="difficulty-detail">完成地图任务<br>练习换枪与走位</span></button>
+              <button id="difficulty-hard" class="difficulty-option" data-difficulty="hard" aria-pressed="false"><span class="difficulty-status">点击选择</span><strong>困难</strong><span class="difficulty-subtitle">精英挑战</span><span class="difficulty-detail">优先击破支援兵<br>应对夹击与专属首领</span></button>
+            </div>
+            <p id="difficulty-copy" aria-live="polite"></p>
+          </section>
+          <div class="chapter-select" id="chapter-select"><button id="chapter-one">01 灰烬前哨</button><button id="chapter-two">02 风原渡口</button><button id="chapter-three">03 秘境森林</button></div>
+          <select id="chapter-later" aria-label="后续关卡"><option value="">后续章节</option><option value="4">04 潮汐遗港 · 海洋</option><option value="5">05 流沙圣所 · 沙漠</option><option value="6">06 霓虹断城 · 废弃城市</option><option value="7">07 星环哨站 · 太空</option><option value="8">08 铁雨前线 · 战场</option><option value="9">09 白骨回廊 · 白骨森林</option><option value="10">10 熔炉之心 · 工厂终战</option></select>
+
+          <button class="deploy" id="play-button">开始任务 →</button>
+          <button id="boss-practice" hidden>首领训练 · 不计通关</button>
+          <button id="return-menu" hidden>重新选择关卡 / 难度（重置本关）</button>
+          <div class="settings"><button id="sound-button">声音：开启</button><button id="motion-button">镜头反馈：标准</button></div>
+          <p class="controls" id="control-copy">WASD 移动 · 鼠标射击 · SHIFT 翻滚<br>1–5 / 滚轮换枪 · E 操作目标 · ESC 暂停</p>
+        </section>
+      </div>
     </section>
-
-    <footer class="hud-bottom">
-      <div id="stats"></div>
-    </footer>
+    <footer class="hud-bottom"><span class="live-dot"></span><div id="stats"></div><span class="footer-tag">PIXEL FIELD NOTES / v3</span></footer>
   </main>
-
-  <script src="./game.js"></script>
+  <script src="./polish.js?v=playtest1"></script>
+  <script src="./meadow.js?v=playtest1"></script>
+  <script src="./forest.js?v=playtest1"></script>
+  <script src="./expedition.js?v=playtest1"></script>
+  <script src="./tactics.js?v=playtest1"></script>
+  <script src="./hard-mode.js?v=hard-tune1"></script>
+  <script src="./experience.js?v=playtest1"></script>
+  <script src="./terrain.js?v=playtest1"></script>
+  <script src="./game.js?v=playtest1"></script>
 </body>
-
 </html>

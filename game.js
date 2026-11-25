@@ -43,9 +43,10 @@ const player = {
 /* ===================== WEAPON SYSTEM ===================== */
 const WEAPONS = [
   {
-    name: "手枪",
-    fireRate: 0.12,
-    damage: 17,
+    name: "标记手枪",
+    hint: "精准标记 4 秒 · 换枪攻击增伤 30%",
+    fireRate: 0.32,
+    damage: 24,
     bulletSpeed: 650,
     bulletSize: 4,
     bulletCount: 1,
@@ -57,7 +58,8 @@ const WEAPONS = [
     gunSize: 6
   },
   {
-    name: "霰弹枪",
+    name: "击退霰弹",
+    hint: "近距离六弹齐射 · 击退小怪",
     fireRate: 0.55,
     damage: 9,
     bulletSpeed: 500,
@@ -71,21 +73,23 @@ const WEAPONS = [
     gunSize: 8
   },
   {
-    name: "冲锋枪",
+    name: "冰霜冲锋",
+    hint: "连续命中叠加减速 · 控制冲锋敌人",
     fireRate: 0.06,
-    damage: 8,
+    damage: 5,
     bulletSpeed: 580,
     bulletSize: 3,
     bulletCount: 1,
     spreadAngle: 0.12,
     bulletLife: 0.7,
-    bulletColor: "#aaffaa",
+    bulletColor: "#8de8ff",
     recoil: 1,
     gunColor: "#77cc77",
     gunSize: 7
   },
   {
-    name: "狙击枪",
+    name: "贯穿狙击",
+    hint: "一发贯穿三名敌人 · 墙体仍会挡住",
     fireRate: 0.9,
     damage: 55,
     bulletSpeed: 1200,
@@ -100,7 +104,8 @@ const WEAPONS = [
     maxAmmo: 20
   },
   {
-    name: "火箭筒",
+    name: "破障火箭",
+    hint: "范围爆炸 · 一发炸开黄色木箱",
     fireRate: 1.2,
     damage: 40,
     bulletSpeed: 350,
@@ -183,11 +188,11 @@ const SUPER_BOSSES = {
 
 /* ===================== MAP CONFIGS ===================== */
 const MAP_CONFIGS = {
-  1: { name: "火山", bgColor: "#2a1010", floorColor1: "#3d1a1a", floorColor2: "#4a2020",
+  1: { name: "灰烬前哨", bgColor: "#2a1010", floorColor1: "#3d1a1a", floorColor2: "#4a2020",
     wallColor: "#6b3030", wallHighlight: "#8b4040", wallCount: 40,
     wallMinW: 60, wallMaxW: 160, wallMinH: 60, wallMaxH: 160,
     decoType: "lava", minimapBg: "rgba(42,16,16,0.95)", minimapWall: "#8b4040" },
-  2: { name: "草原", bgColor: "#1a2a10", floorColor1: "#2a4418", floorColor2: "#305020",
+  2: { name: "风原渡口", bgColor: "#1a2a10", floorColor1: "#2a4418", floorColor2: "#305020",
     wallColor: "#5a7a3a", wallHighlight: "#7a9a5a", wallCount: 30,
     wallMinW: 50, wallMaxW: 140, wallMinH: 50, wallMaxH: 140,
     decoType: "grass", minimapBg: "rgba(26,42,16,0.95)", minimapWall: "#5a7a3a" },
@@ -330,8 +335,10 @@ function clamp(v, min, max) {
 }
 
 function resizeCanvas() {
-  canvas.width = Math.max(640, Math.floor(window.innerWidth));
-  canvas.height = Math.max(360, Math.floor(window.innerHeight));
+  const bounds = canvas.parentElement.getBoundingClientRect();
+  canvas.width = Math.max(640, Math.floor(bounds.width));
+  canvas.height = Math.max(360, Math.floor(bounds.height));
+  ctx.imageSmoothingEnabled = false;
   VIEW_W = canvas.width;
   VIEW_H = canvas.height;
   pointer.x = VIEW_W * 0.5;
@@ -340,6 +347,11 @@ function resizeCanvas() {
 
 function generateWalls(level) {
   walls.length = 0;
+  if(buildTerrain(level))return;
+  if (level === 1) { buildOutpost(); return; }
+  if (level === 2) { buildMeadow(); return; }
+  if (level === 3) { buildForest(); return; }
+  if (EXPEDITIONS[level]) { buildExpedition(level); return; }
   const cfg = MAP_CONFIGS[level] || MAP_CONFIGS[1];
   const centerX = WORLD_W / 2;
   const centerY = WORLD_H / 2;
@@ -486,6 +498,8 @@ function startLevel() {
     return;
   }
   currentLevel += 1;
+  document.title = `Drone Hunt · ${(MAP_CONFIGS[currentLevel] || MAP_CONFIGS[1]).name}`;
+  document.getElementById("sector-label").textContent = `SECTOR ${String(currentLevel).padStart(2, "0")} · ${(MAP_CONFIGS[currentLevel] || MAP_CONFIGS[1]).name}`;
 
   // Generate new map walls
   generateWalls(currentLevel);
@@ -527,10 +541,20 @@ function startLevel() {
   spawnSpeedupsForLevel();
   sniperAmmo = 20;
   speedBoostTimer = 0;
+  if (currentLevel === 1) initOutpost();
+  if (currentLevel === 2) initMeadow();
+  if (currentLevel === 3) initForest();
+  if (EXPEDITIONS[currentLevel]) initExpedition();
+  initTactics();
+  initExperience();
+  initTerrainActors();
 }
 
 /* ===================== LEVEL TRANSITION ===================== */
 function beginLevelTransition() {
+  if(tactics.mission&&!tactics.mission.done)return;
+  experience.hazards.length=0;
+  if(bossPractice){gameOver=true;showGameMenu("practiceComplete");return;}
   levelTransitionState = "celebrating";
   levelTransitionTimer = 1.0;
   levelTransitionAlpha = 0;
@@ -605,7 +629,10 @@ function drawLevelTransitionOverlay() {
     const progress = 1 - (levelTransitionTimer / 1.0);
     const textAlpha = progress < 0.2 ? (progress / 0.2) : 1.0;
     ctx.globalAlpha = clamp(textAlpha, 0, 1);
-    ctx.fillStyle = "#50d4a8";
+    ctx.fillStyle = "#14232cf5";
+    ctx.fillRect(VIEW_W / 2 - 185, VIEW_H / 2 - 66, 370, 115);
+    ctx.fillStyle = "#88e0bd";
+    ctx.fillRect(VIEW_W / 2 - 185, VIEW_H / 2 - 66, 370, 3);
     ctx.font = "bold 36px 'Courier New', monospace";
     ctx.textAlign = "center";
     ctx.fillText("关卡完成!", VIEW_W / 2, VIEW_H / 2 - 10);
@@ -671,6 +698,7 @@ function drawLevelTransitionOverlay() {
 }
 
 function spawnEnemy(isBoss = false) {
+  if (currentLevel === 1 && !isBoss) { spawnOutpostEnemy(); return; }
   const side = Math.floor(rand(0, 4));
   let x = 0;
   let y = 0;
@@ -832,6 +860,7 @@ function spawnSpeedupsForLevel() {
 }
 
 function ensureBgmStarted() {
+  if (polish.muted || polish.mode !== "playing") return;
   if (bgmStarted) {
     if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
     return;
@@ -849,6 +878,7 @@ function midiToFreq(n) {
 }
 
 function scheduleTone(time, freq, duration, type, volume) {
+  if (!audioCtx || polish.muted || polish.mode !== "playing") return;
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   osc.type = type;
@@ -860,6 +890,7 @@ function scheduleTone(time, freq, duration, type, volume) {
   gain.connect(audioCtx.destination);
   osc.start(time);
   osc.stop(time + duration + 0.02);
+  osc.onended = () => { osc.disconnect(); gain.disconnect(); };
 }
 
 function updateBgm() {
@@ -911,19 +942,21 @@ function updatePlayer(dt) {
   player.shootCooldown -= dt;
 
   let moveSpeed = player.speed;
+  if(tactics.mission?.carrying)moveSpeed*=.88;
   if (speedBoostTimer > 0) {
     moveSpeed *= SPEEDUP_MULTIPLIER;
     speedBoostTimer -= dt;
   }
   if (player.dodgeTimer > 0) {
-    moveSpeed = 420;
+    moveSpeed = 580;
+    ix = polish.rollX; iy = polish.rollY;
   }
 
   player.vx = ix * moveSpeed;
   player.vy = iy * moveSpeed;
   player.x += player.vx * dt;
+  resolveWallCollision(player);
   player.y += player.vy * dt;
-
   resolveWallCollision(player);
 
   player.x = clamp(player.x, 16, WORLD_W - 16);
@@ -962,7 +995,10 @@ function playerShoot(targetX, targetY) {
     sniperAmmo--;
   }
   player.shootCooldown = w.fireRate;
+  tactics.quiet=0;
   player.recoilTimer = 0.08;
+  weaponReport(currentWeaponIndex);
+  polish.kick = Math.min(7, w.recoil * 0.65);
 
   const dx = targetX - player.x;
   const dy = targetY - player.y;
@@ -983,6 +1019,8 @@ function playerShoot(targetX, targetY) {
       vy: Math.sin(angle) * w.bulletSpeed,
       life: w.bulletLife,
       damage: w.damage,
+      weapon: currentWeaponIndex,
+      pierce: currentWeaponIndex===3?3:0,
       size: w.bulletSize,
       color: w.bulletColor,
       explosive: w.explosive || false,
@@ -1116,10 +1154,17 @@ function superBossAttack(e, attack) {
 function updateEnemies(dt) {
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
+    placeTerrainEnemy(e);
     const toPlayerX = player.x - e.x;
     const toPlayerY = player.y - e.y;
     const dist = Math.hypot(toPlayerX, toPlayerY);
 
+    const enemyDt=dt*(1-(e.chilledTimer>0?(e.chill||0):0));
+    if(difficulty==='hard'&&e.hardRole&&e.hp>0){updateHardEnemy(e,enemyDt);continue;}
+    if (e.expedition) { updateExpeditionEnemy(e, enemyDt, i); continue; }
+    if (currentLevel === 3 && e.forest) { updateForestEnemy(e, enemyDt, i); continue; }
+    if (currentLevel === 2 && e.meadow) { updateMeadowEnemy(e, enemyDt, i); continue; }
+    if (currentLevel === 1 && e.outpost) { updateOutpostEnemy(e, enemyDt, i); continue; }
     e.stateTimer -= dt;
     e.animTime += dt;
 
@@ -1218,7 +1263,7 @@ function updateMedkits() {
   for (let i = medkits.length - 1; i >= 0; i--) {
     const m = medkits[i];
     const r = player.radius + m.radius;
-    if ((player.x - m.x) ** 2 + (player.y - m.y) ** 2 <= r * r) {
+    if (player.hp < player.maxHp && (player.x - m.x) ** 2 + (player.y - m.y) ** 2 <= r * r) {
       player.hp = clamp(player.hp + m.heal, 0, player.maxHp);
       spawnBurst(m.x, m.y, "#ffffff", 14);
       medkits.splice(i, 1);
@@ -1241,76 +1286,64 @@ function updateSpeedups() {
 function updateBullets(arr, dt, isEnemy = false) {
   for (let i = arr.length - 1; i >= 0; i--) {
     const b = arr[i];
+    if (b.life <= 0) { arr.splice(i, 1); continue; }
+    const travelDt = Math.min(dt, b.life);
     b.life -= dt;
-
-    // Tracking bullet logic
     if (b.tracking) {
-      const dx = player.x - b.x;
-      const dy = player.y - b.y;
-      const targetAngle = Math.atan2(dy, dx);
-      const currentAngle = Math.atan2(b.vy, b.vx);
-      let angleDiff = targetAngle - currentAngle;
-      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-      const turn = clamp(angleDiff, -b.trackingStrength * dt, b.trackingStrength * dt);
-      const newAngle = currentAngle + turn;
+      const target = Math.atan2(player.y - b.y, player.x - b.x);
+      const angle = Math.atan2(b.vy, b.vx);
+      const delta = Math.atan2(Math.sin(target - angle), Math.cos(target - angle));
+      const next = angle + clamp(delta, -b.trackingStrength * dt, b.trackingStrength * dt);
       const speed = Math.hypot(b.vx, b.vy);
-      b.vx = Math.cos(newAngle) * speed;
-      b.vy = Math.sin(newAngle) * speed;
+      b.vx = Math.cos(next) * speed; b.vy = Math.sin(next) * speed;
     }
-
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-
-    if (b.life <= 0 || b.x < 0 || b.y < 0 || b.x > WORLD_W || b.y > WORLD_H) {
-      arr.splice(i, 1);
-      continue;
+    const x0 = b.x, y0 = b.y;
+    const dx = b.vx * travelDt, dy = b.vy * travelDt;
+    const radius = (b.size || 4) / 2;
+    let earliest = 1, target = null, wallHit = false, hitWallObject=null;
+    for (const w of walls) {
+      if(w.gap)continue;
+      const t = segmentBox(x0, y0, dx, dy, w, radius);
+      if (t !== null && t <= earliest) { earliest = t; wallHit = true; target = null; hitWallObject=w; }
     }
-
-    if (hitWall(b.x, b.y)) {
-      arr.splice(i, 1);
-      spawnBurst(b.x, b.y, "#f7cf5a", 5);
-      continue;
+    if(!isEnemy){
+      if(b.pierce){if(shootPiercing(b,dx,dy)||b.life<=0)arr.splice(i,1);continue;}
+      const seal=missionBulletTarget(b,dx,dy,earliest);
+      if(seal){
+        const enemyBefore=enemies.some(e=>e.hp>0&&!(e.spawnTimer>0)&&!(e.phaseTimer>0)&&(()=>{const t=segmentCircle(x0,y0,dx,dy,e.x,e.y,e.radius+radius);return t!==null&&t<seal.t;})());
+        if(!enemyBefore){seal.n.hp-=b.explosive?100:b.damage;spawnBurst(seal.n.x,seal.n.y,'#e3bcfa',8);arr.splice(i,1);continue;}
+      }
     }
-
-    if (!isEnemy) {
-      let hit = false;
-      for (let j = enemies.length - 1; j >= 0; j--) {
-        const e = enemies[j];
-        // Skip super boss during phase transition
-        if (e.isSuperBoss && e.phaseTransitionTimer > 0) continue;
-        const hitR = e.radius + (b.size || 4) / 2;
-        if ((b.x - e.x) ** 2 + (b.y - e.y) ** 2 <= hitR * hitR) {
-          e.hp -= b.damage || 17;
-          spawnBurst(b.x, b.y, "#ffffff", 4);
-
-          // Explosive: splash damage
-          if (b.explosive) {
-            spawnExplosion(b.x, b.y, b.explosionRadius);
-            for (const other of enemies) {
-              if (other === e) continue;
-              if (other.isSuperBoss && other.phaseTransitionTimer > 0) continue;
-              const eDist = Math.hypot(other.x - b.x, other.y - b.y);
-              if (eDist < b.explosionRadius) {
-                other.hp -= (b.damage || 17) * 0.5;
-                spawnBurst(other.x, other.y, "#ff8844", 4);
-              }
-            }
-          }
-
-          arr.splice(i, 1);
-          hit = true;
-          break;
+    const targets = isEnemy ? (levelTransitionState ? [] : [player]) : enemies;
+    for (const e of targets) {
+      if (e.hp <= 0 || e.spawnTimer > 0 || (e.forest && e.phaseTimer > 0) || (e.isSuperBoss && e.phaseTransitionTimer > 0)) continue;
+      const t = segmentCircle(x0, y0, dx, dy, e.x, e.y, e.radius + radius);
+      if (t !== null && t < earliest) { earliest = t; target = e; wallHit = false; }
+    }
+    b.prevX = x0; b.prevY = y0;
+    b.x += dx * earliest; b.y += dy * earliest;
+    if (wallHit || target) {
+      if (target && isEnemy) {
+        if (player.dodgeTimer <= 0 && polish.hurtTimer <= 0) {
+          player.hp -= incomingDamage(b.damage || 8);
+          polish.hurtTimer = 0.38;
+          triggerScreenFlash('#e84f42', 0.16);
+          spawnBurst(player.x, player.y, '#ff7760', 10);
+          effectTone(100, 0.12, 'sawtooth', 0.035);
+        }
+      } else if (target) {
+        weaponHit(target,b);
+      } else spawnBurst(b.x, b.y, '#ffbd69', 5);
+      if (b.explosive && !isEnemy) {
+        spawnExplosion(b.x, b.y, b.explosionRadius);
+        for (const e of enemies) {
+          if (e === target || e.spawnTimer > 0 || (e.forest && e.phaseTimer > 0) || (e.isSuperBoss && e.phaseTransitionTimer > 0)) continue;
+          if (Math.hypot(e.x - b.x, e.y - b.y) < b.explosionRadius && clearShot(b.x, b.y, e.x, e.y)) weaponHit(e,{...b,damage:b.damage*.5});
         }
       }
-      if (hit) continue;
-    } else if (!levelTransitionState && (b.x - player.x) ** 2 + (b.y - player.y) ** 2 <= (player.radius + 2) ** 2) {
-      if (player.dodgeTimer <= 0) {
-        player.hp -= b.damage || 8;
-        spawnBurst(player.x, player.y, "#ff5d5d", 10);
-      }
+      if(wallHit&&!isEnemy)damageFragile(hitWallObject,b);
       arr.splice(i, 1);
-    }
+    } else if (b.life <= 0 || b.x < 0 || b.y < 0 || b.x > WORLD_W || b.y > WORLD_H) arr.splice(i, 1);
   }
 }
 
@@ -1427,7 +1460,16 @@ function resolveWallCollision(entity) {
     const d2 = dx * dx + dy * dy;
     const r = entity.radius;
     if (d2 < r * r) {
-      const d = Math.sqrt(d2) || 0.001;
+      if (d2 === 0) {
+        const distances = [entity.x - w.x, w.x + w.w - entity.x, entity.y - w.y, w.y + w.h - entity.y];
+        const side = distances.indexOf(Math.min(...distances));
+        if (side === 0) entity.x = w.x - r;
+        if (side === 1) entity.x = w.x + w.w + r;
+        if (side === 2) entity.y = w.y - r;
+        if (side === 3) entity.y = w.y + w.h + r;
+        continue;
+      }
+      const d = Math.sqrt(d2);
       const overlap = r - d;
       entity.x += (dx / d) * overlap;
       entity.y += (dy / d) * overlap;
@@ -1551,62 +1593,7 @@ function drawEntityPlayer(camX, camY) {
   const sy = Math.floor(player.y - camY + bOff);
   const angle = player.angle;
 
-  // === Legs with joint animation ===
-  const legColor = "#2a8868";
-  const bootColor = "#1e6650";
-  if (player.isMoving) {
-    const lc = player.walkCycle * Math.PI * 2;
-    const leg1Swing = Math.sin(lc) * 5;
-    const leg2Swing = Math.sin(lc + Math.PI) * 5;
-    // Left leg: thigh + shin
-    ctx.fillStyle = legColor;
-    ctx.fillRect(sx - 6, sy + 8, 4, Math.max(3, 5 + leg1Swing * 0.5));
-    ctx.fillStyle = bootColor;
-    ctx.fillRect(sx - 6, sy + 8 + Math.max(3, 5 + leg1Swing * 0.5), 4, 3);
-    // Right leg
-    ctx.fillStyle = legColor;
-    ctx.fillRect(sx + 2, sy + 8, 4, Math.max(3, 5 + leg2Swing * 0.5));
-    ctx.fillStyle = bootColor;
-    ctx.fillRect(sx + 2, sy + 8 + Math.max(3, 5 + leg2Swing * 0.5), 4, 3);
-  } else {
-    ctx.fillStyle = legColor;
-    ctx.fillRect(sx - 6, sy + 8, 4, 6);
-    ctx.fillRect(sx + 2, sy + 8, 4, 6);
-    ctx.fillStyle = bootColor;
-    ctx.fillRect(sx - 6, sy + 14, 4, 3);
-    ctx.fillRect(sx + 2, sy + 14, 4, 3);
-  }
-
-  // === Body (torso + shoulder detail) ===
-  drawPixelCircle(player.x, player.y + bOff, player.radius, "#50d4a8", camX, camY);
-  // Torso inner detail
-  ctx.fillStyle = "#40b898";
-  ctx.fillRect(sx - 4, sy - 2, 8, 8);
-  // Shoulder pads
-  ctx.fillStyle = "#3aaa88";
-  ctx.fillRect(sx - player.radius + 1, sy - 4, 5, 5);
-  ctx.fillRect(sx + player.radius - 6, sy - 4, 5, 5);
-  // Belt
-  ctx.fillStyle = "#2a7a60";
-  ctx.fillRect(sx - 6, sy + 6, 12, 3);
-
-  // === Head (small circle + goggles) facing aim direction ===
-  const headOffX = Math.cos(angle) * 2;
-  const headOffY = Math.sin(angle) * 2;
-  const headX = sx + headOffX;
-  const headY = sy - 8 + headOffY;
-  // Head base
-  ctx.fillStyle = "#60e4b8";
-  ctx.fillRect(Math.floor(headX - 4), Math.floor(headY - 4), 8, 8);
-  ctx.fillRect(Math.floor(headX - 3), Math.floor(headY - 5), 6, 10);
-  // Goggles (facing aim direction)
-  const gogX = headX + Math.cos(angle) * 3;
-  const gogY = headY + Math.sin(angle) * 3;
-  ctx.fillStyle = "#1a3a30";
-  ctx.fillRect(Math.floor(gogX - 4), Math.floor(gogY - 2), 8, 3);
-  ctx.fillStyle = "#88ffdd";
-  ctx.fillRect(Math.floor(gogX - 3), Math.floor(gogY - 1), 3, 2);
-  ctx.fillRect(Math.floor(gogX + 1), Math.floor(gogY - 1), 3, 2);
+  drawRanger(sx,sy,angle);
 
   // === Weapon rendering (per weapon type) ===
   const w = getCurrentWeapon();
@@ -1691,6 +1678,10 @@ function drawEntityPlayer(camX, camY) {
 }
 
 function drawEnemy(e, camX, camY) {
+  if (e.expedition) { drawExpeditionEnemy(e, camX, camY); return; }
+  if (e.forest) { drawForestEnemy(e, camX, camY); return; }
+  if (e.meadow) { drawMeadowEnemy(e, camX, camY); return; }
+  if (e.outpost) { drawOutpostDrone(e, camX, camY); return; }
   if (e.isSuperBoss) {
     drawSuperBoss(e, camX, camY);
     return;
@@ -2463,24 +2454,8 @@ function drawThemedWalls(camX, camY, mapCfg) {
 }
 
 function drawWorld(dt) {
-  const targetCamX = clamp(player.x - VIEW_W / 2, 0, WORLD_W - VIEW_W);
-  const targetCamY = clamp(player.y - VIEW_H / 2, 0, WORLD_H - VIEW_H);
-
-  // Smooth camera lerp
-  const lerpSpeed = 6.0;
-  smoothCamX += (targetCamX - smoothCamX) * lerpSpeed * dt;
-  smoothCamY += (targetCamY - smoothCamY) * lerpSpeed * dt;
-
-  let camX = smoothCamX;
-  let camY = smoothCamY;
-
-  // Screen shake (applied after lerp)
-  if (screenShakeTimer > 0) {
-    screenShakeTimer -= dt;
-    const intensity = screenShakeIntensity * (screenShakeTimer / 0.8);
-    camX += rand(-intensity, intensity);
-    camY += rand(-intensity, intensity);
-  }
+  const camX = polish.cameraX;
+  const camY = polish.cameraY;
 
   const mapCfg = MAP_CONFIGS[currentLevel] || MAP_CONFIGS[1];
 
@@ -2490,7 +2465,7 @@ function drawWorld(dt) {
   // Pixel grid floor (use rounded cam to prevent tile-seam flicker)
   const rcamX = Math.round(camX);
   const rcamY = Math.round(camY);
-  for (let y = -(rcamY % 32); y < VIEW_H; y += 32) {
+  if (currentLevel > 3) for (let y = -(rcamY % 32); y < VIEW_H; y += 32) {
     for (let x = -(rcamX % 32); x < VIEW_W; x += 32) {
       ctx.fillStyle = (Math.floor((x + rcamX) / 32) + Math.floor((y + rcamY) / 32)) % 2 ? mapCfg.floorColor1 : mapCfg.floorColor2;
       ctx.fillRect(x, y, 32, 32);
@@ -2498,10 +2473,29 @@ function drawWorld(dt) {
   }
 
   // Floor decorations
-  drawFloorDecorations(camX, camY, mapCfg);
+  if (currentLevel === 1) drawOutpostFloor(camX, camY);
+  else if (currentLevel === 2) drawMeadowFloor(camX, camY);
+  else if (currentLevel === 3) drawForestFloor(camX, camY);
+  else if(EXPEDITIONS[currentLevel]) drawExpeditionFloor(camX,camY);
+  else drawFloorDecorations(camX, camY, mapCfg);
+
+  drawBiomeDetails(camX,camY);
 
   // Walls with themed textures
-  drawThemedWalls(camX, camY, mapCfg);
+  if (currentLevel === 1) drawOutpostWalls(camX, camY);
+  else if (currentLevel === 2) drawMeadowWalls(camX, camY);
+  else if (currentLevel === 3) drawForestWalls(camX, camY);
+  else if(EXPEDITIONS[currentLevel]) drawExpeditionWalls(camX,camY);
+  else drawThemedWalls(camX, camY, mapCfg);
+  drawTerrain(camX,camY);
+  if(difficulty!=='hard'){
+  drawCombatSignals(camX, camY);
+  if (currentLevel === 2) drawMeadowSignals(camX, camY);
+  if (currentLevel === 3) drawForestSignals(camX, camY);
+  if(EXPEDITIONS[currentLevel]) drawExpeditionSignals(camX,camY);
+  }
+  drawTactics(camX,camY);
+  drawChallenge(camX,camY);
 
   // === Shadow pass ===
   for (const e of enemies) {
@@ -2519,6 +2513,7 @@ function drawWorld(dt) {
 
   // Player bullets with per-bullet color/size
   for (const b of bullets) {
+    drawPixelLine(b.prevX ?? b.x, b.prevY ?? b.y, b.x, b.y, b.color || "#ffe58a", camX, camY, 2);
     ctx.fillStyle = b.color || "#ffe58a";
     const sz = b.size || 4;
     ctx.fillRect(Math.floor(b.x - camX - sz / 2), Math.floor(b.y - camY - sz / 2), sz, sz);
@@ -2529,8 +2524,12 @@ function drawWorld(dt) {
       ctx.fillStyle = "#00ffcc";
       ctx.fillRect(Math.floor(b.x - camX - 3), Math.floor(b.y - camY - 3), 6, 6);
     } else {
-      ctx.fillStyle = "#ff7c7c";
-      ctx.fillRect(Math.floor(b.x - camX - 2), Math.floor(b.y - camY - 2), 4, 4);
+      ctx.fillStyle = "#442033";
+      ctx.fillRect(Math.floor(b.x - camX - 5), Math.floor(b.y - camY - 5), 10, 10);
+      ctx.fillStyle = "#ff6f97";
+      ctx.fillRect(Math.floor(b.x - camX - 3), Math.floor(b.y - camY - 3), 6, 6);
+      ctx.fillStyle = "#fff0ed";
+      ctx.fillRect(Math.floor(b.x - camX - 1), Math.floor(b.y - camY - 1), 2, 2);
     }
   }
 
@@ -2564,7 +2563,10 @@ function drawWorld(dt) {
   }
 
   for (const e of enemies) drawEnemy(e, camX, camY);
+  drawHardSignals(camX,camY);
+  if (currentLevel === 2 || currentLevel === 3) drawPixelCircle(player.x, player.y + player.breathOffset, 15, "#203c40", camX, camY);
   drawEntityPlayer(camX, camY);
+  drawCombatFeedback(camX, camY);
   drawDeathEffects(camX, camY);
 
   for (const p of particles) {
@@ -2572,17 +2574,7 @@ function drawWorld(dt) {
     ctx.fillRect(Math.floor(p.x - camX), Math.floor(p.y - camY), 3, 3);
   }
 
-  // Crosshair
-  const cx = pointer.x;
-  const cy = pointer.y;
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(cx - 7, cy);
-  ctx.lineTo(cx + 7, cy);
-  ctx.moveTo(cx, cy - 7);
-  ctx.lineTo(cx, cy + 7);
-  ctx.stroke();
+  drawReticle();
 
   // Screen flash overlay
   if (screenFlashTimer > 0) {
@@ -2624,6 +2616,7 @@ function drawDeathEffects(camX, camY) {
 }
 
 function drawHud() {
+  if (currentLevel <= 3 || EXPEDITIONS[currentLevel]) { drawOutpostHud(); if (currentLevel === 3) drawForestBossHud(); if(EXPEDITIONS[currentLevel])drawExpeditionHud(); drawTacticsHud(); drawTerrainMap(); return; }
   const topSafe = Math.max(86, Math.floor(VIEW_H * 0.12));
   const hpRatio = clamp(player.hp / player.maxHp, 0, 1);
   ctx.fillStyle = "rgba(0,0,0,0.5)";
@@ -2734,12 +2727,10 @@ function drawMinimap() {
 
 /* ===================== GAME LOOP ===================== */
 let lastTs = 0;
-function gameLoop(ts) {
-  const dt = Math.min(0.033, (ts - lastTs) / 1000 || 0.016);
-  lastTs = ts;
-
-  if (!gameOver) {
-    updateBgm();
+function simulateGame(dt) {
+  if (!gameOver && polish.mode === "playing") {
+    updatePolish(dt);
+    if (!polish.muted) updateBgm();
     const inTransition = !!levelTransitionState;
 
     // Player movement: allowed during celebrating, frozen otherwise in transition
@@ -2747,16 +2738,21 @@ function gameLoop(ts) {
       updatePlayer(dt);
     }
 
-    const camX = clamp(player.x - VIEW_W / 2, 0, WORLD_W - VIEW_W);
-    const camY = clamp(player.y - VIEW_H / 2, 0, WORLD_H - VIEW_H);
-    const aimX = camX + pointer.x;
-    const aimY = camY + pointer.y;
+    if(!inTransition)updateTactics(dt);
+    updateCamera(dt);
+    const aimX = polish.cameraX + pointer.x;
+    const aimY = polish.cameraY + pointer.y;
     player.angle = Math.atan2(aimY - player.y, aimX - player.x);
 
     if (mouseDown && !inTransition) playerShoot(aimX, aimY);
 
     if (!inTransition) {
-      if (regularsLeftToSpawn > 0) {
+      if(difficulty==='hard'){updateHardWaves(dt);}
+      else if (currentLevel === 1) { updateOutpostWaves(dt); }
+      else if (currentLevel === 2) { updateMeadowWaves(dt); }
+      else if (currentLevel === 3) { updateForestWaves(dt); }
+      else if (EXPEDITIONS[currentLevel]) { updateExpeditionWaves(dt); }
+      else if (regularsLeftToSpawn > 0) {
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
           spawnEnemy(false);
@@ -2780,7 +2776,9 @@ function gameLoop(ts) {
     }
 
     if (!inTransition) {
+      updateExperience(dt);
       updateEnemies(dt);
+      if (currentLevel === 3 || EXPEDITIONS[currentLevel]) updateForestHazards(dt);
       updateMedkits();
       updateSpeedups();
     }
@@ -2793,22 +2791,41 @@ function gameLoop(ts) {
       gameOver = true;
       showHud();
       overlay.classList.remove("hidden");
-      overlay.innerHTML = "你已被击败<br/>点击刷新重开";
+      showGameMenu("defeat");
     }
   }
 
-  drawWorld(dt);
+}
+
+function gameLoop(ts) {
+  const frameDt = Math.min(0.1, Math.max(0, (ts - lastTs) / 1000 || 0.016));
+  lastTs = ts;
+  if (polish.mode === "playing" && !gameOver) {
+    polish.accumulator += frameDt;
+    while (polish.accumulator >= 1 / 120) {
+      simulateGame(1 / 120);
+      polish.accumulator -= 1 / 120;
+    }
+  } else polish.accumulator = 0;
+
+  drawWorld(polish.mode === "playing" && !gameOver ? frameDt : 0);
   const w = getCurrentWeapon();
   const statMapCfg = MAP_CONFIGS[currentLevel] || MAP_CONFIGS[1];
   const bossState = superBossAlive ? "超级BOSS" : bossAlive ? "在场" : (bossPending || superBossPending) ? "待出现" : "无";
-  stats.textContent = `地图 ${statMapCfg.name} | 关卡 ${currentLevel}/${TOTAL_LEVELS} | 武器 ${w.name} | 待刷普通 ${regularsLeftToSpawn} | BOSS ${bossState} | 敌人 ${enemies.length} | 分数 ${player.score} | 翻滚 ${Math.max(0, player.dodgeCooldown).toFixed(1)}s`;
+  stats.textContent = (currentLevel <= 3 || EXPEDITIONS[currentLevel]) ? `${chapterInfo(currentLevel).footer}　 ·　 WASD 移动　 ·　 鼠标瞄准 / 左键射击　 ·　 SHIFT 翻滚　 ·　 1–5 换枪　 ·　 ESC 暂停` : `地图 ${statMapCfg.name} | 关卡 ${currentLevel}/${TOTAL_LEVELS} | 武器 ${w.name} | 待刷普通 ${regularsLeftToSpawn} | BOSS ${bossState} | 敌人 ${enemies.length} | 分数 ${player.score} | 翻滚 ${Math.max(0, player.dodgeCooldown).toFixed(1)}s`;
   requestAnimationFrame(gameLoop);
 }
 
 function onDodge() {
-  if (player.dodgeCooldown > 0 || gameOver) return;
+  if (player.dodgeCooldown > 0 || gameOver || polish.mode !== "playing" || levelTransitionState) return;
+  let dx = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
+  let dy = Number(keys.has("KeyS")) - Number(keys.has("KeyW"));
+  const length = Math.hypot(dx, dy);
+  polish.rollX = length ? dx / length : Math.cos(player.angle);
+  polish.rollY = length ? dy / length : Math.sin(player.angle);
+  effectTone(180, 0.09, "triangle", 0.03);
   player.dodgeCooldown = 2.2;
-  player.dodgeTimer = 0.2;
+  player.dodgeTimer = 0.22;
 }
 
 /* ===================== HUD AUTO-HIDE ===================== */
@@ -2829,9 +2846,14 @@ function onFirstInteraction() {
 
 /* ===================== EVENT HANDLERS ===================== */
 window.addEventListener("keydown", (e) => {
+  if (polish.mode === "playing" && ["Space", "ShiftLeft", "ShiftRight"].includes(e.code)) e.preventDefault();
+  if (e.code === "Escape" && !e.repeat && !gameOver) { togglePause(); return; }
+  if (e.code === "KeyM" && !e.repeat) { toggleMute(); return; }
+  if (e.code === "Enter" && polish.mode !== "playing" && !gameOver) { resumeGame(); return; }
+  if (polish.mode !== "playing") return;
   keys.add(e.code);
   onFirstInteraction();
-  if (e.code === "ShiftLeft" || e.code === "ShiftRight") onDodge();
+  if (!e.repeat && (e.code === "ShiftLeft" || e.code === "ShiftRight")) onDodge();
 
   // Weapon switching with number keys 1-5
   if (e.code === "Digit1") currentWeaponIndex = 0;
@@ -2849,7 +2871,11 @@ canvas.addEventListener("mousemove", (e) => {
   pointer.x = (e.clientX - rect.left) * sx;
   pointer.y = (e.clientY - rect.top) * sy;
 });
-canvas.addEventListener("mousedown", () => {
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || polish.mode !== "playing") return;
+  const bounds = canvas.getBoundingClientRect();
+  pointer.x = (e.clientX - bounds.left) * canvas.width / bounds.width;
+  pointer.y = (e.clientY - bounds.top) * canvas.height / bounds.height;
   ensureBgmStarted();
   onFirstInteraction();
   mouseDown = true;
@@ -2861,6 +2887,7 @@ window.addEventListener("mouseup", () => {
 // Weapon switching with scroll wheel
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
+  if (polish.mode !== "playing") return;
   if (e.deltaY > 0) {
     currentWeaponIndex = (currentWeaponIndex + 1) % WEAPONS.length;
   } else {
@@ -2887,10 +2914,7 @@ window.addEventListener("mousemove", (e) => {
 
 window.addEventListener("click", (e) => {
   // 死亡后刷新
-  if (gameOver && !win) {
-    window.location.reload();
-    return;
-  }
+  if (gameOver && !win) return;
   // 通关选择按钮
   if (winChoice === "waiting") {
     const rect = canvas.getBoundingClientRect();
@@ -2924,4 +2948,6 @@ window.addEventListener("resize", resizeCanvas);
 overlay.classList.add("hidden");
 resizeCanvas();
 setupWorld();
+updateCamera(1);
+showGameMenu("ready");
 requestAnimationFrame(gameLoop);
